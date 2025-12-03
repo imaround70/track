@@ -1,0 +1,1784 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Планировщик жизни 5.0</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        @media print {
+            body { 
+                -webkit-print-color-adjust: exact; 
+                print-color-adjust: exact; 
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const GRADIENT_COLORS = [
+            'from-orange-400 via-pink-500 to-pink-600',
+            'from-yellow-400 via-orange-400 to-orange-500',
+            'from-blue-400 via-cyan-400 to-cyan-500',
+            'from-purple-400 via-purple-500 to-pink-500',
+            'from-green-400 via-emerald-400 to-teal-500',
+            'from-red-400 via-rose-400 to-pink-500',
+            'from-indigo-400 via-blue-500 to-cyan-500',
+            'from-yellow-300 via-amber-400 to-orange-500',
+        ];
+
+        const PASTEL_EVENT_COLORS = [
+            { bg: '#B2F5EA', border: '#81E6D9', name: 'Мятный' },
+            { bg: '#D6BCFA', border: '#B794F4', name: 'Лавандовый' },
+            { bg: '#FED7AA', border: '#FBD38D', name: 'Персиковый' },
+            { bg: '#FBB6CE', border: '#F687B3', name: 'Пыльная роза' },
+            { bg: '#BFDBFE', border: '#93C5FD', name: 'Голубой' },
+            { bg: '#FDE68A', border: '#FCD34D', name: 'Кремовый' }
+        ];
+
+        const DAYS_OF_WEEK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+        const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+        const PRESET_CATEGORIES = [
+            { name: 'Работа', emoji: '💼', color: 'from-blue-400 to-blue-600' },
+            { name: 'Учёба', emoji: '📚', color: 'from-purple-400 to-purple-600' },
+            { name: 'Семья', emoji: '👨‍👩‍👧‍👦', color: 'from-pink-400 to-pink-600' },
+            { name: 'Здоровье', emoji: '💪', color: 'from-green-400 to-green-600' },
+            { name: 'Встречи', emoji: '☕', color: 'from-orange-400 to-orange-600' },
+            { name: 'Хобби', emoji: '🎨', color: 'from-yellow-400 to-yellow-600' },
+            { name: 'Поездки', emoji: '✈️', color: 'from-cyan-400 to-cyan-600' },
+            { name: 'Личное', emoji: '📝', color: 'from-indigo-400 to-indigo-600' }
+        ];
+
+        const LifePlannerApp = () => {
+            const [currentDate, setCurrentDate] = useState(new Date());
+            const [selectedDate, setSelectedDate] = useState(new Date());
+            const [activeSection, setActiveSection] = useState('events');
+            const [darkMode, setDarkMode] = useState(false);
+            
+            const [dailyFocus, setDailyFocus] = useState({});
+            const [recurringEvents, setRecurringEvents] = useState([]);
+            const [achievements, setAchievements] = useState([]);
+            const [sleepLog, setSleepLog] = useState({});
+            const [mealPlan, setMealPlan] = useState({});
+            const [selectedCalories, setSelectedCalories] = useState(1500);
+            const [customMeals, setCustomMeals] = useState([]);
+            const [affirmations, setAffirmations] = useState({ morning: [], evening: [], custom: [] });
+            const [visionBoard, setVisionBoard] = useState({});
+            const [events, setEvents] = useState([]);
+            const [colorTheme, setColorTheme] = useState('pastel-blue'); // pastel-blue, pastel-pink, pastel-green
+            
+            const [showModal, setShowModal] = useState(false);
+            const [modalType, setModalType] = useState('');
+            
+            const [timerActive, setTimerActive] = useState(false);
+            const [timerSeconds, setTimerSeconds] = useState(0);
+            const [timerDuration, setTimerDuration] = useState(25 * 60);
+
+            useEffect(() => {
+                const loadData = () => {
+                    try {
+                        const data = localStorage.getItem('lifePlannerData');
+                        if (data) {
+                            const parsed = JSON.parse(data);
+                            setDailyFocus(parsed.dailyFocus || {});
+                            setRecurringEvents(parsed.recurringEvents || []);
+                            setAchievements(parsed.achievements || []);
+                            setSleepLog(parsed.sleepLog || {});
+                            setMealPlan(parsed.mealPlan || {});
+                            setCustomMeals(parsed.customMeals || []);
+                            setAffirmations(parsed.affirmations || { morning: [], evening: [], custom: [] });
+                            setVisionBoard(parsed.visionBoard || {});
+                            setEvents(parsed.events || []);
+                            setColorTheme(parsed.colorTheme || 'pastel-blue');
+                        }
+                    } catch (error) {
+                        console.log('No saved data found');
+                    }
+                };
+                loadData();
+            }, []);
+
+            useEffect(() => {
+                try {
+                    const data = {
+                        dailyFocus,
+                        recurringEvents,
+                        achievements,
+                        sleepLog,
+                        mealPlan,
+                        customMeals,
+                        affirmations,
+                        visionBoard,
+                        events,
+                        colorTheme
+                    };
+                    localStorage.setItem('lifePlannerData', JSON.stringify(data));
+                } catch (error) {
+                    console.error('Failed to save data:', error);
+                }
+            }, [dailyFocus, recurringEvents, achievements, sleepLog, mealPlan, customMeals, affirmations, visionBoard, events, colorTheme]);
+
+            useEffect(() => {
+                let interval;
+                if (timerActive && timerSeconds < timerDuration) {
+                    interval = setInterval(() => {
+                        setTimerSeconds(prev => prev + 1);
+                    }, 1000);
+                } else if (timerSeconds >= timerDuration) {
+                    setTimerActive(false);
+                }
+                return () => clearInterval(interval);
+            }, [timerActive, timerSeconds, timerDuration]);
+
+            const formatDate = (date) => date.toISOString().split('T')[0];
+            
+            const formatTime = (seconds) => {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs.toString().padStart(2, '0')}`;
+            };
+
+            const getMonthDays = (date) => {
+                const year = date.getFullYear();
+                const month = date.getMonth();
+                const firstDay = new Date(year, month, 1);
+                const lastDay = new Date(year, month + 1, 0);
+                const days = [];
+                
+                const startPadding = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1;
+                for (let i = 0; i < startPadding; i++) {
+                    days.push(null);
+                }
+                
+                for (let i = 1; i <= lastDay.getDate(); i++) {
+                    days.push(new Date(year, month, i));
+                }
+                
+                return days;
+            };
+
+            const themeColors = {
+                'pastel-blue': {
+                    bg: darkMode ? 'bg-slate-900' : 'bg-blue-50',
+                    card: darkMode ? 'bg-slate-800' : 'bg-white',
+                    border: darkMode ? 'border-slate-700' : 'border-blue-100',
+                    text: darkMode ? 'text-white' : 'text-slate-800',
+                    textSecondary: darkMode ? 'text-slate-400' : 'text-slate-600',
+                    accent: 'from-blue-300 to-cyan-300',
+                    accentSolid: 'bg-blue-200'
+                },
+                'pastel-pink': {
+                    bg: darkMode ? 'bg-slate-900' : 'bg-pink-50',
+                    card: darkMode ? 'bg-slate-800' : 'bg-white',
+                    border: darkMode ? 'border-slate-700' : 'border-pink-100',
+                    text: darkMode ? 'text-white' : 'text-slate-800',
+                    textSecondary: darkMode ? 'text-slate-400' : 'text-slate-600',
+                    accent: 'from-pink-300 to-rose-300',
+                    accentSolid: 'bg-pink-200'
+                },
+                'pastel-green': {
+                    bg: darkMode ? 'bg-slate-900' : 'bg-green-50',
+                    card: darkMode ? 'bg-slate-800' : 'bg-white',
+                    border: darkMode ? 'border-slate-700' : 'border-green-100',
+                    text: darkMode ? 'text-white' : 'text-slate-800',
+                    textSecondary: darkMode ? 'text-slate-400' : 'text-slate-600',
+                    accent: 'from-green-300 to-emerald-300',
+                    accentSolid: 'bg-green-200'
+                }
+            };
+
+            const theme = themeColors[colorTheme];
+            const bgClass = theme.bg;
+            const cardBg = theme.card;
+            const borderClass = theme.border;
+            const textClass = theme.text;
+            const textSecondary = theme.textSecondary;
+
+            const sections = [
+                { id: 'events', name: 'События', icon: '📋' },
+                { id: 'calendar', name: 'Календарь', icon: '📅' },
+                { id: 'focus', name: 'Фокус дня', icon: '🎯' },
+                { id: 'recurring', name: 'Повторяющиеся', icon: '🔁' },
+                { id: 'achievements', name: 'Успехи', icon: '⭐' },
+                { id: 'sleep', name: 'Сон', icon: '🌙' },
+                { id: 'meals', name: 'Питание', icon: '🍽️' },
+                { id: 'affirmations', name: 'Аффирмации', icon: '💬' },
+                { id: 'vision', name: 'Доска желаний', icon: '🌟' },
+            ];
+
+            const EventsSection = () => {
+                const [showEventModal, setShowEventModal] = useState(false);
+                const [, setTick] = useState(0);
+                const [selectedCategory, setSelectedCategory] = useState('все');
+                const [showCategorySelector, setShowCategorySelector] = useState(false);
+                const [newEvent, setNewEvent] = useState({
+                    title: '',
+                    date: formatDate(selectedDate),
+                    startTime: '',
+                    endTime: '',
+                    location: '',
+                    notes: '',
+                    priority: 'средний',
+                    category: '',
+                    colorIndex: 0,
+                    image: ''
+                });
+
+                // Обновление таймеров каждую секунду
+                useEffect(() => {
+                    const interval = setInterval(() => {
+                        setTick(prev => prev + 1);
+                    }, 1000);
+                    return () => clearInterval(interval);
+                }, []);
+
+                const addEvent = () => {
+                    if (!newEvent.title || !newEvent.startTime) return;
+                    const colorIndex = events.length % PASTEL_EVENT_COLORS.length;
+                    setEvents(prev => [...prev, { ...newEvent, id: Date.now(), colorIndex }]);
+                    setNewEvent({ title: '', date: formatDate(selectedDate), startTime: '', endTime: '', location: '', notes: '', priority: 'средний', category: '', colorIndex: 0, image: '' });
+                    setShowEventModal(false);
+                };
+
+                const deleteEvent = (id) => {
+                    setEvents(prev => prev.filter(e => e.id !== id));
+                };
+
+                const todayEvents = events.filter(e => e.date === formatDate(selectedDate)).sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+                // Получение уникальных категорий
+                const allCategories = ['все', ...new Set(events.filter(e => e.category).map(e => e.category))];
+
+                // Фильтрация по категории
+                const filteredEvents = selectedCategory === 'все' 
+                    ? todayEvents 
+                    : todayEvents.filter(e => e.category === selectedCategory);
+
+                const getTimeProgress = (startTime, endTime) => {
+                    if (!endTime) return 0;
+                    const now = new Date();
+                    const start = new Date(`2000-01-01T${startTime}`);
+                    const end = new Date(`2000-01-01T${endTime}`);
+                    const current = new Date(`2000-01-01T${now.getHours()}:${now.getMinutes()}`);
+                    
+                    if (current < start) return 0;
+                    if (current > end) return 100;
+                    
+                    const total = end - start;
+                    const elapsed = current - start;
+                    return Math.round((elapsed / total) * 100);
+                };
+
+                const getTimeUntilEvent = (eventDate, startTime) => {
+                    const now = new Date();
+                    const eventDateTime = new Date(`${eventDate}T${startTime}`);
+                    const diff = eventDateTime - now;
+                    
+                    if (diff < 0) return { text: 'Началось', status: 'started', color: 'text-green-600' };
+                    if (diff === 0) return { text: 'Сейчас', status: 'now', color: 'text-blue-600' };
+                    
+                    const hours = Math.floor(diff / (1000 * 60 * 60));
+                    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                    const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+                    
+                    if (hours > 24) {
+                        const days = Math.floor(hours / 24);
+                        return { text: `Через ${days}д ${hours % 24}ч`, status: 'upcoming', color: 'text-blue-500' };
+                    }
+                    
+                    return { 
+                        text: `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`,
+                        status: 'countdown',
+                        color: 'text-orange-600'
+                    };
+                };
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-sm border-2 ${borderClass}`}>
+                            <div className="flex justify-between items-center mb-6">
+                                <div>
+                                    <h2 className={`text-2xl font-bold ${textClass}`}>
+                                        📋 События дня
+                                    </h2>
+                                    <p className={`text-sm ${textSecondary} mt-1`}>
+                                        {selectedDate.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}
+                                    </p>
+                                </div>
+                                <button
+                                    onClick={() => setShowEventModal(true)}
+                                    className={`px-6 py-3 bg-gradient-to-r ${theme.accent} text-white rounded-2xl font-bold hover:shadow-2xl transition-all duration-300 transform hover:scale-105 flex items-center gap-2`}
+                                >
+                                    <span className="text-lg">➕</span>
+                                    <span>Добавить</span>
+                                </button>
+                            </div>
+
+                            {/* Фильтр категорий */}
+                            {allCategories.length > 1 && (
+                                <div className="mb-4 flex flex-wrap gap-2">
+                                    {allCategories.map(cat => (
+                                        <button
+                                            key={cat}
+                                            onClick={() => setSelectedCategory(cat)}
+                                            className={`px-5 py-2.5 rounded-2xl text-sm font-bold transition-all duration-300 transform hover:scale-105 ${
+                                                selectedCategory === cat
+                                                    ? `bg-gradient-to-r ${theme.accent} text-white shadow-lg`
+                                                    : `${cardBg} ${textSecondary} border-2 ${borderClass} hover:shadow-md backdrop-blur-sm`
+                                            }`}
+                                        >
+                                            {cat === 'все' ? '📋 Все' : cat}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
+                            {todayEvents.length === 0 ? (
+                                <div className={`text-center py-12 ${textSecondary}`}>
+                                    <p className="text-lg mb-2">📅</p>
+                                    <p>Нет событий на этот день</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {filteredEvents.map(event => {
+                                        const progress = getTimeProgress(event.startTime, event.endTime);
+                                        const timeUntil = getTimeUntilEvent(event.date, event.startTime);
+                                        const eventColor = PASTEL_EVENT_COLORS[event.colorIndex || 0];
+                                        
+                                        return (
+                                            <div
+                                                key={event.id}
+                                                style={{ 
+                                                    background: `linear-gradient(135deg, ${eventColor.bg} 0%, ${eventColor.border} 100%)`
+                                                }}
+                                                className="rounded-3xl hover:shadow-2xl transition-all duration-300 overflow-hidden"
+                                            >
+                                                <div className="flex gap-4 p-4">
+                                                    {/* Левая часть - Дата и Картинка */}
+                                                    <div className="flex flex-col items-center gap-3 flex-shrink-0">
+                                                        {/* Дата */}
+                                                        <div className="text-center bg-white bg-opacity-90 rounded-2xl px-4 py-2 shadow-lg min-w-[80px]">
+                                                            <div className="text-5xl font-black text-gray-800 leading-none">
+                                                                {new Date(event.date).getDate()}
+                                                            </div>
+                                                            <div className="text-xs font-bold text-gray-600 uppercase mt-1">
+                                                                {['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'][new Date(event.date).getMonth()]}
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        {/* Картинка */}
+                                                        {event.image ? (
+                                                            <img 
+                                                                src={event.image} 
+                                                                alt={event.title}
+                                                                className="w-28 h-28 rounded-2xl object-cover shadow-xl"
+                                                            />
+                                                        ) : (
+                                                            <div className="w-28 h-28 rounded-2xl bg-white bg-opacity-60 flex items-center justify-center text-5xl shadow-xl">
+                                                                {PRESET_CATEGORIES.find(c => c.name === event.category)?.emoji || '📅'}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Правая часть - Контент */}
+                                                    <div className="flex-1 min-w-0">
+                                                        {/* Теги сверху */}
+                                                        <div className="flex flex-wrap gap-2 mb-3">
+                                                            {event.priority === 'высокий' && (
+                                                                <span className="px-3 py-1 rounded-full text-xs font-bold bg-red-500 text-white shadow-lg uppercase">
+                                                                    🔥 Важно
+                                                                </span>
+                                                            )}
+                                                            {event.category && (
+                                                                <span className="px-3 py-1 rounded-full text-xs font-bold bg-white bg-opacity-80 text-gray-800 shadow-lg">
+                                                                    {PRESET_CATEGORIES.find(c => c.name === event.category)?.emoji} {event.category}
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Заголовок */}
+                                                        <h3 className="font-black text-3xl text-white mb-3 leading-tight uppercase tracking-wide drop-shadow-lg">
+                                                            {event.title}
+                                                        </h3>
+
+                                                        {/* Описание */}
+                                                        {event.notes && (
+                                                            <p className="text-white text-opacity-95 text-base mb-3 font-medium leading-relaxed">
+                                                                {event.notes}
+                                                            </p>
+                                                        )}
+
+                                                        {/* Время и локация */}
+                                                        <div className="flex flex-wrap items-center gap-4 text-white text-base font-bold mb-4">
+                                                            <div className="flex items-center gap-2">
+                                                                🕐 {event.startTime} - {event.endTime || '...'}
+                                                            </div>
+                                                            {event.location && (
+                                                                <>
+                                                                    <span className="text-white text-opacity-60">•</span>
+                                                                    <div className="flex items-center gap-2">
+                                                                        📍 {event.location}
+                                                                    </div>
+                                                                </>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Статус, таймер и кнопки */}
+                                                        <div className="flex items-center justify-between flex-wrap gap-3">
+                                                            <div className="flex items-center gap-3">
+                                                                <div className={`text-sm font-bold ${timeUntil.color} bg-white bg-opacity-90 px-4 py-2 rounded-xl shadow-lg`}>
+                                                                    {timeUntil.status === 'started' 
+                                                                        ? '⚡ Идёт сейчас'
+                                                                        : timeUntil.status === 'countdown'
+                                                                            ? `⏱ ${timeUntil.text}`
+                                                                            : `📅 ${timeUntil.text}`
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                            
+                                                            {/* Кнопки действий */}
+                                                            <div className="flex gap-2">
+                                                                <button
+                                                                    onClick={() => {
+                                                                        setNewEvent(event);
+                                                                        setShowEventModal(true);
+                                                                    }}
+                                                                    className="p-2.5 bg-white bg-opacity-90 hover:bg-opacity-100 rounded-xl transition-all shadow-lg hover:scale-110"
+                                                                >
+                                                                    <span className="text-xl">✏️</span>
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => deleteEvent(event.id)}
+                                                                    className="p-2.5 bg-white bg-opacity-90 hover:bg-opacity-100 rounded-xl transition-all shadow-lg hover:scale-110"
+                                                                >
+                                                                    <span className="text-xl">🗑️</span>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Прогресс-бар внизу */}
+                                                        {event.endTime && (
+                                                            <div className="mt-4">
+                                                                <div className="relative w-full bg-white bg-opacity-30 rounded-full h-3 overflow-hidden shadow-inner">
+                                                                    <div
+                                                                        className="h-3 rounded-full bg-white shadow-lg transition-all duration-500"
+                                                                        style={{ width: `${progress}%` }}
+                                                                    />
+                                                                </div>
+                                                                <div className="flex justify-between items-center text-xs text-white font-bold mt-2">
+                                                                    <span>{timeUntil.status === 'started' ? 'В процессе' : 'Прогресс'}</span>
+                                                                    <span className="text-base">{progress}%</span>
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        {showEventModal && (
+                            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                                <div className={`${cardBg} rounded-3xl shadow-2xl max-w-md w-full p-6 border-2 ${borderClass}`}>
+                                    <div className="flex justify-between items-center mb-4">
+                                        <h3 className={`text-xl font-bold ${textClass}`}>Новое событие</h3>
+                                        <button
+                                            onClick={() => setShowEventModal(false)}
+                                            className={`p-2 rounded-xl hover:bg-opacity-10 ${theme.accentSolid} text-xl`}
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <input
+                                            type="text"
+                                            value={newEvent.title}
+                                            onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
+                                            placeholder="Название события"
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                        />
+
+                                        <div>
+                                            <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                                📸 Изображение (необязательно)
+                                            </label>
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={(e) => {
+                                                    const file = e.target.files[0];
+                                                    if (file) {
+                                                        const reader = new FileReader();
+                                                        reader.onload = (event) => {
+                                                            setNewEvent({ ...newEvent, image: event.target.result });
+                                                        };
+                                                        reader.readAsDataURL(file);
+                                                    }
+                                                }}
+                                                className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                            />
+                                            {newEvent.image && (
+                                                <img src={newEvent.image} alt="Preview" className="mt-2 w-32 h-32 object-cover rounded-xl" />
+                                            )}
+                                        </div>
+
+                                        <input
+                                            type="date"
+                                            value={newEvent.date}
+                                            onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })}
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                        />
+
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <input
+                                                type="time"
+                                                value={newEvent.startTime}
+                                                onChange={(e) => setNewEvent({ ...newEvent, startTime: e.target.value })}
+                                                placeholder="Начало"
+                                                className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                            />
+                                            <input
+                                                type="time"
+                                                value={newEvent.endTime}
+                                                onChange={(e) => setNewEvent({ ...newEvent, endTime: e.target.value })}
+                                                placeholder="Конец"
+                                                className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                            />
+                                        </div>
+
+                                        <input
+                                            type="text"
+                                            value={newEvent.location}
+                                            onChange={(e) => setNewEvent({ ...newEvent, location: e.target.value })}
+                                            placeholder="Место"
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                        />
+
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                                    Приоритет
+                                                </label>
+                                                <select
+                                                    value={newEvent.priority}
+                                                    onChange={(e) => setNewEvent({ ...newEvent, priority: e.target.value })}
+                                                    className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                                >
+                                                    <option value="низкий">Низкий</option>
+                                                    <option value="средний">Средний</option>
+                                                    <option value="высокий">Высокий</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                                    Категория
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowCategorySelector(true)}
+                                                    className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'} text-left flex items-center justify-between`}
+                                                >
+                                                    <span>{newEvent.category || 'Выбрать...'}</span>
+                                                    <span>▼</span>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <textarea
+                                            value={newEvent.notes}
+                                            onChange={(e) => setNewEvent({ ...newEvent, notes: e.target.value })}
+                                            placeholder="Заметки..."
+                                            rows="3"
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                        />
+
+                                        <button
+                                            onClick={addEvent}
+                                            className={`w-full py-3 bg-gradient-to-r ${theme.accent} text-white rounded-xl font-medium hover:shadow-lg transition-all`}
+                                        >
+                                            Сохранить
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Модальное окно выбора категории */}
+                        {showCategorySelector && (
+                            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                                <div className={`${cardBg} rounded-3xl shadow-2xl max-w-lg w-full p-6 border-2 ${borderClass}`}>
+                                    <div className="flex justify-between items-center mb-4">
+                                        <h3 className={`text-xl font-bold ${textClass}`}>Выберите категорию</h3>
+                                        <button
+                                            onClick={() => setShowCategorySelector(false)}
+                                            className={`p-2 rounded-xl hover:bg-opacity-10 ${theme.accentSolid} text-xl`}
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3 mb-4">
+                                        {PRESET_CATEGORIES.map(cat => (
+                                            <button
+                                                key={cat.name}
+                                                onClick={() => {
+                                                    setNewEvent({ ...newEvent, category: cat.name });
+                                                    setShowCategorySelector(false);
+                                                }}
+                                                className={`p-4 rounded-2xl bg-gradient-to-br ${cat.color} text-white font-bold shadow-lg hover:shadow-2xl transition-all duration-300 transform hover:scale-105 flex items-center gap-3`}
+                                            >
+                                                <span className="text-2xl">{cat.emoji}</span>
+                                                <span className="text-sm">{cat.name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="pt-4 border-t-2 border-gray-200">
+                                        <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                            Или введите свою категорию:
+                                        </label>
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                id="custom-category"
+                                                placeholder="Например: Творчество"
+                                                className={`flex-1 px-4 py-3 rounded-xl border-2 ${borderClass} ${darkMode ? 'bg-gray-700 text-white' : 'bg-white'}`}
+                                            />
+                                            <button
+                                                onClick={() => {
+                                                    const input = document.getElementById('custom-category');
+                                                    if (input.value) {
+                                                        setNewEvent({ ...newEvent, category: input.value });
+                                                        setShowCategorySelector(false);
+                                                        input.value = '';
+                                                    }
+                                                }}
+                                                className={`px-6 py-3 bg-gradient-to-r ${theme.accent} text-white rounded-xl font-bold hover:shadow-lg transition-all`}
+                                            >
+                                                ✓
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const DailyFocusSection = () => {
+                const dateKey = formatDate(selectedDate);
+                const focus = dailyFocus[dateKey] || { task: '', completed: false, progress: 0 };
+
+                const updateFocus = (updates) => {
+                    setDailyFocus(prev => ({
+                        ...prev,
+                        [dateKey]: { ...focus, ...updates }
+                    }));
+                };
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-4`}>
+                                🎯 Фокус дня
+                            </h2>
+                            
+                            <div className="space-y-4">
+                                <div>
+                                    <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                        Главная задача дня
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={focus.task}
+                                        onChange={(e) => updateFocus({ task: e.target.value })}
+                                        placeholder="Что самое важное сегодня?"
+                                        className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                            darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                        } focus:ring-2 focus:ring-blue-400 focus:border-transparent`}
+                                    />
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        onClick={() => updateFocus({ completed: !focus.completed })}
+                                        className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${
+                                            focus.completed
+                                                ? 'bg-green-500 text-white'
+                                                : darkMode ? 'bg-gray-700 text-gray-300' : 'bg-gray-200 text-gray-700'
+                                        }`}
+                                    >
+                                        <span className="text-xl">{focus.completed ? '✓' : '○'}</span>
+                                        <span className="font-medium">Выполнено</span>
+                                    </button>
+                                </div>
+
+                                <div>
+                                    <div className="flex justify-between items-center mb-2">
+                                        <label className={`text-sm font-medium ${textClass}`}>
+                                            Прогресс выполнения
+                                        </label>
+                                        <span className={`text-2xl font-bold ${textClass}`}>{focus.progress}%</span>
+                                    </div>
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max="100"
+                                        value={focus.progress}
+                                        onChange={(e) => updateFocus({ progress: parseInt(e.target.value) })}
+                                        className="w-full h-3 rounded-full appearance-none cursor-pointer"
+                                        style={{
+                                            background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${focus.progress}%, ${darkMode ? '#374151' : '#e5e7eb'} ${focus.progress}%, ${darkMode ? '#374151' : '#e5e7eb'} 100%)`
+                                        }}
+                                    />
+                                </div>
+
+                                <div className={`p-4 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-blue-50'}`}>
+                                    <div className="flex items-center justify-between mb-3">
+                                        <span className={`font-medium ${textClass}`}>⏳ Таймер фокуса</span>
+                                        <select
+                                            value={timerDuration}
+                                            onChange={(e) => {
+                                                setTimerDuration(parseInt(e.target.value));
+                                                setTimerSeconds(0);
+                                                setTimerActive(false);
+                                            }}
+                                            className={`px-3 py-1 rounded-lg ${darkMode ? 'bg-gray-600 text-white' : 'bg-white'}`}
+                                        >
+                                            <option value={25 * 60}>25 минут</option>
+                                            <option value={45 * 60}>45 минут</option>
+                                            <option value={60 * 60}>60 минут</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div className="text-center mb-3">
+                                        <div className={`text-4xl font-bold ${textClass}`}>
+                                            {formatTime(timerDuration - timerSeconds)}
+                                        </div>
+                                        <div className="w-full bg-gray-300 rounded-full h-2 mt-2">
+                                            <div
+                                                className="bg-blue-500 h-2 rounded-full transition-all"
+                                                style={{ width: `${(timerSeconds / timerDuration) * 100}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="flex gap-2 justify-center">
+                                        <button
+                                            onClick={() => setTimerActive(!timerActive)}
+                                            className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors text-xl"
+                                        >
+                                            {timerActive ? '⏸' : '▶'}
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setTimerSeconds(0);
+                                                setTimerActive(false);
+                                            }}
+                                            className={`px-6 py-2 rounded-lg transition-colors text-xl ${
+                                                darkMode ? 'bg-gray-600 hover:bg-gray-500' : 'bg-gray-300 hover:bg-gray-400'
+                                            }`}
+                                        >
+                                            ↻
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const RecurringEventsSection = () => {
+                const [newEvent, setNewEvent] = useState({ title: '', type: 'daily', days: [], time: '' });
+
+                const addEvent = () => {
+                    if (!newEvent.title) return;
+                    setRecurringEvents(prev => [...prev, { ...newEvent, id: Date.now() }]);
+                    setNewEvent({ title: '', type: 'daily', days: [], time: '' });
+                };
+
+                const deleteEvent = (id) => {
+                    setRecurringEvents(prev => prev.filter(e => e.id !== id));
+                };
+
+                const toggleDay = (day) => {
+                    setNewEvent(prev => ({
+                        ...prev,
+                        days: prev.days.includes(day) 
+                            ? prev.days.filter(d => d !== day)
+                            : [...prev.days, day]
+                    }));
+                };
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-4`}>
+                                🔁 Повторяющиеся события
+                            </h2>
+
+                            <div className="space-y-4 mb-6">
+                                <input
+                                    type="text"
+                                    value={newEvent.title}
+                                    onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
+                                    placeholder="Название события"
+                                    className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                        darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                    }`}
+                                />
+
+                                <select
+                                    value={newEvent.type}
+                                    onChange={(e) => setNewEvent({ ...newEvent, type: e.target.value })}
+                                    className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                        darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                    }`}
+                                >
+                                    <option value="daily">Ежедневно</option>
+                                    <option value="weekly">Еженедельно</option>
+                                    <option value="monthly">Ежемесячно</option>
+                                    <option value="custom">По определённым дням</option>
+                                </select>
+
+                                {newEvent.type === 'custom' && (
+                                    <div className="grid grid-cols-7 gap-2">
+                                        {DAYS_OF_WEEK.map((day, idx) => (
+                                            <button
+                                                key={idx}
+                                                onClick={() => toggleDay(idx)}
+                                                className={`py-2 rounded-lg font-medium transition-all ${
+                                                    newEvent.days.includes(idx)
+                                                        ? 'bg-blue-500 text-white'
+                                                        : darkMode ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-600'
+                                                }`}
+                                            >
+                                                {day}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <input
+                                    type="time"
+                                    value={newEvent.time}
+                                    onChange={(e) => setNewEvent({ ...newEvent, time: e.target.value })}
+                                    className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                        darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                    }`}
+                                />
+
+                                <button
+                                    onClick={addEvent}
+                                    className="w-full py-3 bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-xl font-medium hover:shadow-lg transition-all"
+                                >
+                                    ➕ Добавить событие
+                                </button>
+                            </div>
+
+                            <div className="space-y-3">
+                                {recurringEvents.map(event => (
+                                    <div
+                                        key={event.id}
+                                        className={`p-4 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-gradient-to-r from-blue-50 to-purple-50'}`}
+                                    >
+                                        <div className="flex justify-between items-start">
+                                            <div>
+                                                <h3 className={`font-bold ${textClass}`}>{event.title}</h3>
+                                                <p className={`text-sm ${textSecondary}`}>
+                                                    {event.type === 'daily' && 'Каждый день'}
+                                                    {event.type === 'weekly' && 'Каждую неделю'}
+                                                    {event.type === 'monthly' && 'Каждый месяц'}
+                                                    {event.type === 'custom' && `Дни: ${event.days.map(d => DAYS_OF_WEEK[d]).join(', ')}`}
+                                                    {event.time && ` • ${event.time}`}
+                                                </p>
+                                            </div>
+                                            <button
+                                                onClick={() => deleteEvent(event.id)}
+                                                className="text-red-500 hover:text-red-600 text-xl"
+                                            >
+                                                🗑️
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const AchievementsSection = () => {
+                const [newAchievement, setNewAchievement] = useState({ text: '', type: 'day', date: formatDate(new Date()) });
+
+                const addAchievement = () => {
+                    if (!newAchievement.text) return;
+                    setAchievements(prev => [...prev, { ...newAchievement, id: Date.now() }]);
+                    setNewAchievement({ text: '', type: 'day', date: formatDate(new Date()) });
+                };
+
+                const getAchievementsByType = (type) => {
+                    return achievements.filter(a => a.type === type);
+                };
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-4`}>
+                                ⭐ Журнал успехов
+                            </h2>
+
+                            <div className="space-y-4 mb-6">
+                                <textarea
+                                    value={newAchievement.text}
+                                    onChange={(e) => setNewAchievement({ ...newAchievement, text: e.target.value })}
+                                    placeholder="Опишите свой успех..."
+                                    rows="3"
+                                    className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                        darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                    }`}
+                                />
+
+                                <div className="grid grid-cols-3 gap-2">
+                                    {['day', 'week', 'month'].map(type => (
+                                        <button
+                                            key={type}
+                                            onClick={() => setNewAchievement({ ...newAchievement, type })}
+                                            className={`py-2 rounded-lg font-medium transition-all ${
+                                                newAchievement.type === type
+                                                    ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white'
+                                                    : darkMode ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-600'
+                                            }`}
+                                        >
+                                            {type === 'day' && 'День'}
+                                            {type === 'week' && 'Неделя'}
+                                            {type === 'month' && 'Месяц'}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <button
+                                    onClick={addAchievement}
+                                    className="w-full py-3 bg-gradient-to-r from-yellow-400 to-orange-500 text-white rounded-xl font-medium hover:shadow-lg transition-all"
+                                >
+                                    ➕ Добавить успех
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-4 mb-6">
+                                <div className={`p-4 rounded-xl text-center ${darkMode ? 'bg-gray-700' : 'bg-yellow-50'}`}>
+                                    <div className={`text-3xl font-bold ${textClass}`}>{getAchievementsByType('day').length}</div>
+                                    <div className={`text-sm ${textSecondary}`}>За день</div>
+                                </div>
+                                <div className={`p-4 rounded-xl text-center ${darkMode ? 'bg-gray-700' : 'bg-orange-50'}`}>
+                                    <div className={`text-3xl font-bold ${textClass}`}>{getAchievementsByType('week').length}</div>
+                                    <div className={`text-sm ${textSecondary}`}>За неделю</div>
+                                </div>
+                                <div className={`p-4 rounded-xl text-center ${darkMode ? 'bg-gray-700' : 'bg-red-50'}`}>
+                                    <div className={`text-3xl font-bold ${textClass}`}>{getAchievementsByType('month').length}</div>
+                                    <div className={`text-sm ${textSecondary}`}>За месяц</div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                {achievements.slice(-10).reverse().map(achievement => (
+                                    <div
+                                        key={achievement.id}
+                                        className={`p-4 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-gradient-to-r from-yellow-50 to-orange-50'}`}
+                                    >
+                                        <div className="flex justify-between items-start">
+                                            <div className="flex-1">
+                                                <p className={`${textClass}`}>{achievement.text}</p>
+                                                <p className={`text-sm ${textSecondary} mt-1`}>
+                                                    {achievement.type === 'day' && '📅 День'}
+                                                    {achievement.type === 'week' && '📆 Неделя'}
+                                                    {achievement.type === 'month' && '🗓️ Месяц'}
+                                                    {' • ' + new Date(achievement.date).toLocaleDateString('ru-RU')}
+                                                </p>
+                                            </div>
+                                            <button
+                                                onClick={() => setAchievements(prev => prev.filter(a => a.id !== achievement.id))}
+                                                className="text-red-500 hover:text-red-600 ml-2 text-xl"
+                                            >
+                                                🗑️
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const SleepTrackerSection = () => {
+                const dateKey = formatDate(selectedDate);
+                const sleep = sleepLog[dateKey] || { bedTime: '', wakeTime: '', quality: 5 };
+
+                const updateSleep = (updates) => {
+                    setSleepLog(prev => ({
+                        ...prev,
+                        [dateKey]: { ...sleep, ...updates }
+                    }));
+                };
+
+                const getWeekSleepData = () => {
+                    const data = [];
+                    for (let i = 6; i >= 0; i--) {
+                        const date = new Date(selectedDate);
+                        date.setDate(selectedDate.getDate() - i);
+                        const key = formatDate(date);
+                        const sleepData = sleepLog[key];
+                        
+                        let hours = 0;
+                        if (sleepData?.bedTime && sleepData?.wakeTime) {
+                            const bed = new Date(`2000-01-01T${sleepData.bedTime}`);
+                            let wake = new Date(`2000-01-01T${sleepData.wakeTime}`);
+                            if (wake < bed) wake.setDate(wake.getDate() + 1);
+                            hours = (wake - bed) / (1000 * 60 * 60);
+                        }
+                        
+                        data.push({
+                            date: date.getDate(),
+                            hours: hours,
+                            quality: sleepData?.quality || 0
+                        });
+                    }
+                    return data;
+                };
+
+                const weekData = getWeekSleepData();
+                const maxHours = Math.max(...weekData.map(d => d.hours), 8);
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-4`}>
+                                🌙 Трекер сна
+                            </h2>
+
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                            Время сна
+                                        </label>
+                                        <input
+                                            type="time"
+                                            value={sleep.bedTime}
+                                            onChange={(e) => updateSleep({ bedTime: e.target.value })}
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                                darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                            }`}
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className={`block text-sm font-medium ${textClass} mb-2`}>
+                                            Время подъёма
+                                        </label>
+                                        <input
+                                            type="time"
+                                            value={sleep.wakeTime}
+                                            onChange={(e) => updateSleep({ wakeTime: e.target.value })}
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                                darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                            }`}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex justify-between items-center mb-2">
+                                        <label className={`text-sm font-medium ${textClass}`}>
+                                            Качество сна
+                                        </label>
+                                        <div className="flex gap-1">
+                                            {[...Array(10)].map((_, i) => (
+                                                <span key={i} className={i < sleep.quality ? 'text-yellow-400' : 'text-gray-300'}>
+                                                    ⭐
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="range"
+                                        min="1"
+                                        max="10"
+                                        value={sleep.quality}
+                                        onChange={(e) => updateSleep({ quality: parseInt(e.target.value) })}
+                                        className="w-full h-3 rounded-full appearance-none cursor-pointer"
+                                        style={{
+                                            background: `linear-gradient(to right, #fbbf24 0%, #fbbf24 ${sleep.quality * 10}%, ${darkMode ? '#374151' : '#e5e7eb'} ${sleep.quality * 10}%, ${darkMode ? '#374151' : '#e5e7eb'} 100%)`
+                                        }}
+                                    />
+                                </div>
+
+                                <div className={`p-4 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-blue-50'}`}>
+                                    <h3 className={`font-medium ${textClass} mb-4`}>График сна за неделю</h3>
+                                    <div className="flex items-end justify-between gap-2 h-40">
+                                        {weekData.map((day, idx) => (
+                                            <div key={idx} className="flex-1 flex flex-col items-center gap-2">
+                                                <div className="flex-1 w-full flex items-end">
+                                                    <div
+                                                        className="w-full bg-gradient-to-t from-blue-400 to-blue-500 rounded-t-lg transition-all"
+                                                        style={{ height: `${(day.hours / maxHours) * 100}%` }}
+                                                    />
+                                                </div>
+                                                <div className={`text-xs ${textSecondary}`}>{day.date}</div>
+                                                <div className={`text-xs font-medium ${textClass}`}>{day.hours > 0 ? day.hours.toFixed(1) + 'ч' : '-'}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const MealPlanSection = () => {
+                const dateKey = formatDate(selectedDate);
+                const plan = mealPlan[dateKey] || { calories: selectedCalories, meals: {} };
+
+                const mealPlans = {
+                    1200: {
+                        breakfast: 'Овсянка с ягодами (300 ккал)',
+                        lunch: 'Куриная грудка с овощами (400 ккал)',
+                        dinner: 'Рыба на пару с салатом (350 ккал)',
+                        snacks: 'Фрукты и орехи (150 ккал)'
+                    },
+                    1500: {
+                        breakfast: 'Омлет с сыром и тостом (400 ккал)',
+                        lunch: 'Паста с курицей (500 ккал)',
+                        dinner: 'Стейк с печёным картофелем (450 ккал)',
+                        snacks: 'Йогурт и фрукты (150 ккал)'
+                    },
+                    1800: {
+                        breakfast: 'Блины с творогом (500 ккал)',
+                        lunch: 'Рис с говядиной (600 ккал)',
+                        dinner: 'Лосось с киноа (500 ккал)',
+                        snacks: 'Протеиновый коктейль (200 ккал)'
+                    }
+                };
+
+                const currentPlan = mealPlans[selectedCalories];
+                const totalCalories = Object.values(plan.meals).reduce((sum, meal) => sum + (meal?.calories || 0), 0);
+                const calorieProgress = (totalCalories / selectedCalories) * 100;
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-4`}>
+                                🍽️ План питания
+                            </h2>
+
+                            <div className="grid grid-cols-3 gap-2 mb-6">
+                                {[1200, 1500, 1800].map(cal => (
+                                    <button
+                                        key={cal}
+                                        onClick={() => setSelectedCalories(cal)}
+                                        className={`py-3 rounded-xl font-medium transition-all ${
+                                            selectedCalories === cal
+                                                ? 'bg-gradient-to-r from-orange-400 to-pink-500 text-white shadow-lg'
+                                                : darkMode ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-600'
+                                        }`}
+                                    >
+                                        {cal} ккал
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className={`p-4 rounded-xl mb-6 ${darkMode ? 'bg-gray-700' : 'bg-gradient-to-r from-orange-50 to-pink-50'}`}>
+                                <div className="flex justify-between items-center mb-2">
+                                    <span className={`font-medium ${textClass}`}>Калории за день</span>
+                                    <span className={`text-xl font-bold ${textClass}`}>
+                                        {totalCalories} / {selectedCalories}
+                                    </span>
+                                </div>
+                                <div className="w-full bg-gray-300 rounded-full h-3">
+                                    <div
+                                        className={`h-3 rounded-full transition-all ${
+                                            calorieProgress > 100 ? 'bg-red-500' : 'bg-gradient-to-r from-orange-400 to-pink-500'
+                                        }`}
+                                        style={{ width: `${Math.min(calorieProgress, 100)}%` }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                {Object.entries(currentPlan).map(([mealType, mealDesc]) => {
+                                    const mealLabels = {
+                                        breakfast: '🍳 Завтрак',
+                                        lunch: '🍱 Обед',
+                                        dinner: '🍽️ Ужин',
+                                        snacks: '🍎 Перекусы'
+                                    };
+
+                                    return (
+                                        <div
+                                            key={mealType}
+                                            className={`p-4 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-gradient-to-r from-orange-50 to-yellow-50'}`}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <div className="flex-1">
+                                                    <h3 className={`font-bold ${textClass} mb-1`}>{mealLabels[mealType]}</h3>
+                                                    <p className={`text-sm ${textSecondary}`}>{mealDesc}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <button
+                                onClick={() => {
+                                    setModalType('customMeal');
+                                    setShowModal(true);
+                                }}
+                                className="w-full mt-4 py-3 bg-gradient-to-r from-orange-400 to-pink-500 text-white rounded-xl font-medium hover:shadow-lg transition-all"
+                            >
+                                ➕ Добавить своё блюдо
+                            </button>
+
+                            {customMeals.length > 0 && (
+                                <div className="mt-6 space-y-3">
+                                    <h3 className={`font-bold ${textClass}`}>Мои блюда</h3>
+                                    {customMeals.map(meal => (
+                                        <div
+                                            key={meal.id}
+                                            className={`p-4 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-purple-50'}`}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <div>
+                                                    <h4 className={`font-medium ${textClass}`}>{meal.name}</h4>
+                                                    <p className={`text-sm ${textSecondary}`}>
+                                                        {meal.calories} ккал • {meal.grams}г
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    onClick={() => setCustomMeals(prev => prev.filter(m => m.id !== meal.id))}
+                                                    className="text-red-500 hover:text-red-600 text-xl"
+                                                >
+                                                    🗑️
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            };
+
+            const AffirmationsSection = () => {
+                const defaultAffirmations = {
+                    morning: [
+                        'Сегодня будет отличный день, полный возможностей',
+                        'Я полон энергии и готов к новым свершениям',
+                        'Я притягиваю успех и изобилие в свою жизнь',
+                        'Каждый день я становлюсь лучшей версией себя'
+                    ],
+                    evening: [
+                        'Я благодарен за все хорошее, что произошло сегодня',
+                        'Я отпускаю все негативное и наполняюсь покоем',
+                        'Завтра будет ещё лучше, чем сегодня',
+                        'Я заслуживаю отдыха и восстановления'
+                    ]
+                };
+
+                const [currentMorning, setCurrentMorning] = useState(0);
+                const [currentEvening, setCurrentEvening] = useState(0);
+                const [newCustom, setNewCustom] = useState('');
+
+                const morningList = [...defaultAffirmations.morning, ...(affirmations.custom?.filter(a => a.type === 'morning') || []).map(a => a.text)];
+                const eveningList = [...defaultAffirmations.evening, ...(affirmations.custom?.filter(a => a.type === 'evening') || []).map(a => a.text)];
+
+                const addCustomAffirmation = (type) => {
+                    if (!newCustom) return;
+                    setAffirmations(prev => ({
+                        ...prev,
+                        custom: [...(prev.custom || []), { text: newCustom, type, id: Date.now() }]
+                    }));
+                    setNewCustom('');
+                };
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-6`}>
+                                💬 Аффирмации
+                            </h2>
+
+                            <div className={`p-6 rounded-2xl mb-4 ${darkMode ? 'bg-gradient-to-br from-yellow-600 to-orange-600' : 'bg-gradient-to-br from-yellow-300 to-orange-400'} text-white`}>
+                                <div className="flex items-center justify-between mb-4">
+                                    <h3 className="text-xl font-bold">☀️ Утренние</h3>
+                                    <button
+                                        onClick={() => setCurrentMorning((currentMorning + 1) % morningList.length)}
+                                        className="px-4 py-2 bg-white bg-opacity-20 rounded-lg hover:bg-opacity-30 transition-all text-xl"
+                                    >
+                                        ↻
+                                    </button>
+                                </div>
+                                <p className="text-lg leading-relaxed">
+                                    {morningList[currentMorning]}
+                                </p>
+                            </div>
+
+                            <div className={`p-6 rounded-2xl mb-6 ${darkMode ? 'bg-gradient-to-br from-purple-600 to-indigo-600' : 'bg-gradient-to-br from-purple-400 to-indigo-500'} text-white`}>
+                                <div className="flex items-center justify-between mb-4">
+                                    <h3 className="text-xl font-bold">🌙 Вечерние</h3>
+                                    <button
+                                        onClick={() => setCurrentEvening((currentEvening + 1) % eveningList.length)}
+                                        className="px-4 py-2 bg-white bg-opacity-20 rounded-lg hover:bg-opacity-30 transition-all text-xl"
+                                    >
+                                        ↻
+                                    </button>
+                                </div>
+                                <p className="text-lg leading-relaxed">
+                                    {eveningList[currentEvening]}
+                                </p>
+                            </div>
+
+                            <div className="space-y-3">
+                                <h3 className={`font-bold ${textClass}`}>✨ Добавить свою аффирмацию</h3>
+                                <textarea
+                                    value={newCustom}
+                                    onChange={(e) => setNewCustom(e.target.value)}
+                                    placeholder="Напишите вашу аффирмацию..."
+                                    rows="3"
+                                    className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                        darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                    }`}
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        onClick={() => addCustomAffirmation('morning')}
+                                        className="py-3 bg-gradient-to-r from-yellow-400 to-orange-500 text-white rounded-xl font-medium hover:shadow-lg transition-all"
+                                    >
+                                        ☀️ Утренняя
+                                    </button>
+                                    <button
+                                        onClick={() => addCustomAffirmation('evening')}
+                                        className="py-3 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl font-medium hover:shadow-lg transition-all"
+                                    >
+                                        🌙 Вечерняя
+                                    </button>
+                                </div>
+                            </div>
+
+                            {affirmations.custom?.length > 0 && (
+                                <div className="mt-6 space-y-2">
+                                    <h3 className={`font-bold ${textClass}`}>Мои аффирмации</h3>
+                                    {affirmations.custom.map(aff => (
+                                        <div
+                                            key={aff.id}
+                                            className={`p-3 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-gray-100'}`}
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <p className={`flex-1 ${textClass}`}>{aff.text}</p>
+                                                <button
+                                                    onClick={() => setAffirmations(prev => ({
+                                                        ...prev,
+                                                        custom: prev.custom.filter(a => a.id !== aff.id)
+                                                    }))}
+                                                    className="text-red-500 hover:text-red-600 ml-2 text-xl"
+                                                >
+                                                    🗑️
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            };
+
+            const VisionBoardSection = () => {
+                const categories = ['career', 'health', 'relationships', 'money', 'development'];
+                const categoryLabels = {
+                    career: '💼 Карьера',
+                    health: '💪 Здоровье',
+                    relationships: '❤️ Отношения',
+                    money: '💰 Деньги',
+                    development: '🎓 Развитие'
+                };
+
+                const [selectedCategory, setSelectedCategory] = useState('career');
+                const [selectedImage, setSelectedImage] = useState(null);
+
+                const handleImageUpload = (category, index) => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept = 'image/*';
+                    input.onchange = (e) => {
+                        const file = e.target.files[0];
+                        if (file) {
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                                setVisionBoard(prev => ({
+                                    ...prev,
+                                    [category]: {
+                                        ...(prev[category] || {}),
+                                        [index]: event.target.result
+                                    }
+                                }));
+                            };
+                            reader.readAsDataURL(file);
+                        }
+                    };
+                    input.click();
+                };
+
+                const removeImage = (category, index) => {
+                    setVisionBoard(prev => {
+                        const newBoard = { ...prev };
+                        if (newBoard[category]) {
+                            delete newBoard[category][index];
+                        }
+                        return newBoard;
+                    });
+                };
+
+                const categoryImages = visionBoard[selectedCategory] || {};
+
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <h2 className={`text-2xl font-bold ${textClass} mb-6`}>
+                                🌟 Доска желаний
+                            </h2>
+
+                            <div className="grid grid-cols-5 gap-2 mb-6">
+                                {categories.map(cat => (
+                                    <button
+                                        key={cat}
+                                        onClick={() => setSelectedCategory(cat)}
+                                        className={`py-3 px-2 rounded-xl font-medium text-sm transition-all ${
+                                            selectedCategory === cat
+                                                ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg'
+                                                : darkMode ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-600'
+                                        }`}
+                                    >
+                                        {categoryLabels[cat]}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className="grid grid-cols-4 gap-3">
+                                {[...Array(12)].map((_, idx) => {
+                                    const image = categoryImages[idx];
+                                    return (
+                                        <div
+                                            key={idx}
+                                            className={`aspect-square rounded-xl overflow-hidden ${
+                                                darkMode ? 'bg-gray-700' : 'bg-gray-100'
+                                            } relative group cursor-pointer`}
+                                            onClick={() => !image && handleImageUpload(selectedCategory, idx)}
+                                        >
+                                            {image ? (
+                                                <>
+                                                    <img
+                                                        src={image}
+                                                        alt={`Vision ${idx}`}
+                                                        className="w-full h-full object-cover transition-transform group-hover:scale-110"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedImage(image);
+                                                        }}
+                                                    />
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            removeImage(selectedCategory, idx);
+                                                        }}
+                                                        className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity text-sm"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center text-4xl">
+                                                    📷
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {selectedImage && (
+                            <div
+                                className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4"
+                                onClick={() => setSelectedImage(null)}
+                            >
+                                <div className="max-w-4xl max-h-full">
+                                    <img
+                                        src={selectedImage}
+                                        alt="Preview"
+                                        className="max-w-full max-h-full rounded-2xl"
+                                        onClick={(e) => e.stopPropagation()}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const CalendarSection = () => {
+                const monthDays = getMonthDays(currentDate);
+                
+                return (
+                    <div className="space-y-4">
+                        <div className={`${cardBg} rounded-3xl p-6 shadow-lg`}>
+                            <div className="flex justify-between items-center mb-6">
+                                <button
+                                    onClick={() => {
+                                        const newDate = new Date(currentDate);
+                                        newDate.setMonth(currentDate.getMonth() - 1);
+                                        setCurrentDate(newDate);
+                                    }}
+                                    className={`p-2 rounded-xl ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'} transition-colors text-2xl`}
+                                >
+                                    ‹
+                                </button>
+                                
+                                <h2 className={`text-2xl font-bold ${textClass}`}>
+                                    {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear()}
+                                </h2>
+                                
+                                <button
+                                    onClick={() => {
+                                        const newDate = new Date(currentDate);
+                                        newDate.setMonth(currentDate.getMonth() + 1);
+                                        setCurrentDate(newDate);
+                                    }}
+                                    className={`p-2 rounded-xl ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'} transition-colors text-2xl`}
+                                >
+                                    ›
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-7 gap-2 mb-2">
+                                {DAYS_OF_WEEK.map(day => (
+                                    <div key={day} className={`text-center text-sm font-medium ${textSecondary} py-2`}>
+                                        {day}
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="grid grid-cols-7 gap-2">
+                                {monthDays.map((date, idx) => {
+                                    if (!date) {
+                                        return <div key={`empty-${idx}`} />;
+                                    }
+                                    
+                                    const isToday = formatDate(date) === formatDate(new Date());
+                                    const isSelected = formatDate(date) === formatDate(selectedDate);
+                                    const dayNum = date.getDate();
+                                    const gradientIndex = dayNum % GRADIENT_COLORS.length;
+                                    
+                                    return (
+                                        <button
+                                            key={idx}
+                                            onClick={() => setSelectedDate(date)}
+                                            className={`aspect-square rounded-2xl p-2 transition-all hover:scale-105 ${
+                                                isSelected
+                                                    ? `bg-gradient-to-br ${GRADIENT_COLORS[gradientIndex]} text-white shadow-lg font-bold`
+                                                    : isToday
+                                                        ? `ring-2 ring-blue-500 ${cardBg} font-bold`
+                                                        : darkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-gray-100 hover:bg-gray-200'
+                                            }`}
+                                        >
+                                            <div className={`text-lg ${isSelected || isToday ? '' : textClass}`}>
+                                                {dayNum}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className={`min-h-screen ${bgClass} p-4 transition-colors duration-300`}>
+                    <div className="max-w-7xl mx-auto">
+                        <div className={`${cardBg} rounded-3xl shadow-sm border-2 ${borderClass} p-6 mb-4`}>
+                            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-400 to-cyan-500 flex items-center justify-center text-white text-3xl font-bold shadow-lg">
+                                        5.0
+                                    </div>
+                                    <div>
+                                        <h1 className={`text-3xl font-bold ${textClass}`}>
+                                            {selectedDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+                                        </h1>
+                                        <p className={`${textSecondary}`}>
+                                            {selectedDate.toLocaleDateString('ru-RU', { weekday: 'long' })}
+                                        </p>
+                                    </div>
+                                </div>
+                                
+                                <div className="flex items-center gap-2">
+                                    <div className="flex gap-1 p-1 rounded-xl bg-white bg-opacity-50">
+                                        <button
+                                            onClick={() => setColorTheme('pastel-blue')}
+                                            className={`w-8 h-8 rounded-lg bg-gradient-to-br from-blue-300 to-cyan-300 ${colorTheme === 'pastel-blue' ? 'ring-2 ring-blue-400' : ''}`}
+                                        />
+                                        <button
+                                            onClick={() => setColorTheme('pastel-pink')}
+                                            className={`w-8 h-8 rounded-lg bg-gradient-to-br from-pink-300 to-rose-300 ${colorTheme === 'pastel-pink' ? 'ring-2 ring-pink-400' : ''}`}
+                                        />
+                                        <button
+                                            onClick={() => setColorTheme('pastel-green')}
+                                            className={`w-8 h-8 rounded-lg bg-gradient-to-br from-green-300 to-emerald-300 ${colorTheme === 'pastel-green' ? 'ring-2 ring-green-400' : ''}`}
+                                        />
+                                    </div>
+                                    
+                                    <button
+                                        onClick={() => setDarkMode(!darkMode)}
+                                        className={`p-3 rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-white'} transition-colors shadow-sm border-2 ${borderClass}`}
+                                    >
+                                        {darkMode ? '☀️' : '🌙'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-4 md:grid-cols-8 gap-2 mb-4">
+                            {sections.map(section => (
+                                <button
+                                    key={section.id}
+                                    onClick={() => setActiveSection(section.id)}
+                                    className={`p-4 rounded-2xl transition-all hover:scale-105 border-2 ${
+                                        activeSection === section.id
+                                            ? `bg-gradient-to-br ${theme.accent} text-white shadow-md ${borderClass}`
+                                            : `${cardBg} ${textSecondary} ${borderClass}`
+                                    }`}
+                                >
+                                    <div className="text-2xl mb-2">{section.icon}</div>
+                                    <div className="text-xs font-medium">{section.name}</div>
+                                </button>
+                            ))}
+                        </div>
+
+                        {activeSection === 'events' && <EventsSection />}
+                        {activeSection === 'calendar' && <CalendarSection />}
+                        {activeSection === 'focus' && <DailyFocusSection />}
+                        {activeSection === 'recurring' && <RecurringEventsSection />}
+                        {activeSection === 'achievements' && <AchievementsSection />}
+                        {activeSection === 'sleep' && <SleepTrackerSection />}
+                        {activeSection === 'meals' && <MealPlanSection />}
+                        {activeSection === 'affirmations' && <AffirmationsSection />}
+                        {activeSection === 'vision' && <VisionBoardSection />}
+
+                        {showModal && modalType === 'customMeal' && (
+                            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                                <div className={`${cardBg} rounded-3xl shadow-2xl max-w-md w-full p-6`}>
+                                    <div className="flex justify-between items-center mb-4">
+                                        <h3 className={`text-xl font-bold ${textClass}`}>Добавить своё блюдо</h3>
+                                        <button
+                                            onClick={() => setShowModal(false)}
+                                            className={`p-2 rounded-xl ${darkMode ? 'hover:bg-gray-700' : 'hover:bg-gray-100'} text-xl`}
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <input
+                                            type="text"
+                                            placeholder="Название блюда"
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                                darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                            }`}
+                                            id="meal-name"
+                                        />
+                                        <input
+                                            type="number"
+                                            placeholder="Калории"
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                                darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                            }`}
+                                            id="meal-calories"
+                                        />
+                                        <input
+                                            type="number"
+                                            placeholder="Граммы"
+                                            className={`w-full px-4 py-3 rounded-xl border-2 ${
+                                                darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-200'
+                                            }`}
+                                            id="meal-grams"
+                                        />
+                                        <button
+                                            onClick={() => {
+                                                const name = document.getElementById('meal-name').value;
+                                                const calories = parseInt(document.getElementById('meal-calories').value);
+                                                const grams = parseInt(document.getElementById('meal-grams').value);
+                                                
+                                                if (name && calories && grams) {
+                                                    setCustomMeals(prev => [...prev, { id: Date.now(), name, calories, grams }]);
+                                                    setShowModal(false);
+                                                }
+                                            }}
+                                            className="w-full py-3 bg-gradient-to-r from-orange-400 to-pink-500 text-white rounded-xl font-medium hover:shadow-lg transition-all"
+                                        >
+                                            Сохранить
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<LifePlannerApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
